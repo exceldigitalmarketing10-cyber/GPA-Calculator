@@ -1,7 +1,6 @@
 import base64
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import List
@@ -16,9 +15,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Serve static folder
-app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # -------------------- Data Models --------------------
 class Subject(BaseModel):
@@ -79,10 +75,10 @@ with open("logo.png.jpg", "rb") as f:
 def get_logo():
     return {"logo": f"data:image/png;base64,{encoded_logo}"}
 
-# -------------------- Serve Frontend --------------------
-@app.get("/", response_class=FileResponse)
+# -------------------- Root Endpoint --------------------
+@app.get("/")
 def root():
-    return "static/index.html"  # <-- this now sends the actual HTML file
+    return {"message": "GPA & CGPA Calculator API is Running Successfully"}
 
 # -------------------- Run --------------------
 if __name__ == "__main__":
