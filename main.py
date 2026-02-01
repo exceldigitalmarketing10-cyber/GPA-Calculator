@@ -1,17 +1,13 @@
 import base64
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from typing import List
+import os
 
-# ---------------------------------------------
-# FASTAPI APP
-# ---------------------------------------------
-app = FastAPI(
-    title="UoH GPA & CGPA Calculator API",
-    description="Professional API for GPA and CGPA Calculation",
-    version="2.0"
-)
+app = FastAPI(title="UoH GPA & CGPA Calculator API")
 
 # Enable CORS
 app.add_middleware(
@@ -21,9 +17,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# ---------------------------------------------
-# DATA MODELS
-# ---------------------------------------------
+# Serve static folder
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+# -------------------- Data Models --------------------
 class Subject(BaseModel):
     marks: float = Field(..., ge=0, le=100)
     credit_hours: float = Field(..., gt=0)
@@ -44,74 +41,51 @@ class CGPARequest(BaseModel):
 class CGPAResponse(BaseModel):
     cgpa: float
 
-# ---------------------------------------------
-# GPA CALCULATION LOGIC
-# ---------------------------------------------
+# -------------------- GPA / CGPA Logic --------------------
 def convert_marks_to_gpa(marks: float) -> float:
-    if marks >= 85:
-        return 4.0
-    if marks >= 80:
-        return 3.5 + (marks - 80) * 0.1
-    if marks >= 75:
-        return 3.0 + (marks - 75) * 0.1
-    if marks >= 70:
-        return 2.5 + (marks - 70) * 0.1
-    if marks >= 65:
-        return 2.0 + (marks - 65) * 0.1
-    if marks >= 60:
-        return 1.5 + (marks - 60) * 0.1
-    if marks >= 50:
-        return 1.0 + (marks - 50) * 0.05
+    if marks >= 85: return 4.0
+    if marks >= 80: return 3.5 + (marks - 80) * 0.1
+    if marks >= 75: return 3.0 + (marks - 75) * 0.1
+    if marks >= 70: return 2.5 + (marks - 70) * 0.1
+    if marks >= 65: return 2.0 + (marks - 65) * 0.1
+    if marks >= 60: return 1.5 + (marks - 60) * 0.1
+    if marks >= 50: return 1.0 + (marks - 50) * 0.05
     return 0.0
 
 def calculate_gpa(subjects: List[Subject]) -> float:
-    total_quality_points = 0
-    total_credit_hours = 0
-    for sub in subjects:
-        gpa = convert_marks_to_gpa(sub.marks)
-        total_quality_points += gpa * sub.credit_hours
-        total_credit_hours += sub.credit_hours
-    if total_credit_hours == 0:
-        return 0.0
-    return round(total_quality_points / total_credit_hours, 2)
+    total_quality_points = sum(convert_marks_to_gpa(s.marks) * s.credit_hours for s in subjects)
+    total_credit_hours = sum(s.credit_hours for s in subjects)
+    return round(total_quality_points / total_credit_hours, 2) if total_credit_hours else 0.0
 
 def calculate_cgpa(semesters: List[Semester]) -> float:
-    total_points = 0
-    total_credits = 0
-    for sem in semesters:
-        total_points += sem.gpa * sem.credit_hours
-        total_credits += sem.credit_hours
-    if total_credits == 0:
-        return 0.0
-    return round(total_points / total_credits, 2)
+    total_points = sum(s.gpa * s.credit_hours for s in semesters)
+    total_credits = sum(s.credit_hours for s in semesters)
+    return round(total_points / total_credits, 2) if total_credits else 0.0
 
-# ---------------------------------------------
-# API ENDPOINTS
-# ---------------------------------------------
+# -------------------- API Endpoints --------------------
 @app.post("/calculate-gpa", response_model=GPAResponse)
 def gpa_calculator(request: GPARequest):
-    gpa = calculate_gpa(request.subjects)
-    return {"gpa": gpa}
+    return {"gpa": calculate_gpa(request.subjects)}
 
 @app.post("/calculate-cgpa", response_model=CGPAResponse)
 def cgpa_calculator(request: CGPARequest):
-    cgpa = calculate_cgpa(request.semesters)
-    return {"cgpa": cgpa}
+    return {"cgpa": calculate_cgpa(request.semesters)}
 
-# ---------------------------------------------
-# University Logo Endpoint
-# ---------------------------------------------
-# Updated file name: logo.png.jpg
-with open("logo.png.jpg", "rb") as image_file:
-    encoded_logo = base64.b64encode(image_file.read()).decode("utf-8")
+# -------------------- Logo Endpoint --------------------
+with open("logo.png.jpg", "rb") as f:
+    encoded_logo = base64.b64encode(f.read()).decode("utf-8")
 
 @app.get("/logo")
 def get_logo():
     return {"logo": f"data:image/png;base64,{encoded_logo}"}
 
-# ---------------------------------------------
-# ROOT TEST ENDPOINT
-# ---------------------------------------------
-@app.get("/")
-def home():
-    return {"message": "GPA & CGPA Calculator API is Running Successfully"}
+# -------------------- Serve Frontend --------------------
+@app.get("/", response_class=FileResponse)
+def root():
+    return "static/index.html"  # <-- this now sends the actual HTML file
+
+# -------------------- Run --------------------
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.environ.get("PORT", 5000))
+    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=True)
